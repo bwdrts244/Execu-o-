@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Runner: Scripts + Free Fire</title>
+<style>
+  :root{
+    --bg: #0f0f10; --card:#1c1c1f; --muted:#9aa0a6; --text:#e8eaed;
+    --accent:#7c5cff; --accent-2:#00c2a8; --border:#2a2a2e;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto}
+  header{padding:16px;border-bottom:1px solid var(--border);background:#111114}
+  h1{margin:0;font-size:18px}
+  .wrap{max-width:960px;margin:auto;padding:16px}
+  .tabs{display:flex;gap:8px;margin:12px 0}
+  .tab-btn{flex:1;padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--card);cursor:pointer;font-weight:600}
+  .tab-btn[aria-selected="true"]{outline:2px solid var(--accent)}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px}
+  textarea{width:100%;min-height:120px;background:#111114;color:var(--text);border:1px solid var(--border);border-radius:12px;padding:12px;font-family:ui-monospace}
+  button{padding:8px 12px;margin:4px;border:none;border-radius:8px;font-weight:bold;cursor:pointer}
+  button.primary{background:var(--accent);color:#fff}
+  button.good{background:var(--accent-2);color:#fff}
+  iframe{width:100%;min-height:300px;border:1px solid var(--border);border-radius:10px;background:#000;margin-top:10px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+  .pill{padding:12px;border-radius:999px;background:#151518;border:1px solid var(--border);text-align:center;cursor:pointer}
+  .list{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+  .list-item{display:flex;justify-content:space-between;align-items:center;padding:8px;border:1px solid var(--border);border-radius:8px;background:#151518}
+  .list-item span{font-weight:600}
+  .muted{color:var(--muted);font-size:13px}
+</style>
+</head>
+<body>
+  <header class="wrap"><h1>Runner • Scripts + Free Fire</h1></header>
+  <main class="wrap">
+    <div class="tabs">
+      <button class="tab-btn" role="tab" aria-selected="true" id="tab-run">Executar Script</button>
+      <button class="tab-btn" role="tab" aria-selected="false" id="tab-files">Meus Scripts</button>
+      <button class="tab-btn" role="tab" aria-selected="false" id="tab-apps">Abrir Apps</button>
+      <button class="tab-btn" role="tab" aria-selected="false" id="tab-ff">Free Fire</button>
+    </div>
+
+    <!-- Painel Script -->
+    <section class="card" id="panel-run">
+      <h3>Novo Script</h3>
+      <textarea id="code" placeholder="Cole aqui seu HTML ou JS..."></textarea><br>
+      <input type="file" id="fileInput" accept=".html,.htm,.js,.txt">
+      <div>
+        <button class="primary" id="runBtn">Executar</button>
+        <button class="good" id="saveBtn">Salvar</button>
+      </div>
+      <iframe id="preview" sandbox="allow-scripts allow-modals"></iframe>
+    </section>
+
+    <!-- Painel Arquivos -->
+    <section class="card" id="panel-files" hidden>
+      <h3>Meus Scripts</h3>
+      <div id="fileList" class="list"></div>
+      <p class="muted">Scripts ficam salvos no navegador (localStorage).</p>
+    </section>
+
+    <!-- Painel Apps -->
+    <section class="card" id="panel-apps" hidden>
+      <h3>Abrir Apps comuns</h3>
+      <div class="grid" id="schemeGrid"></div>
+    </section>
+
+    <!-- Painel Free Fire -->
+    <section class="card" id="panel-ff" hidden>
+      <h3>Free Fire</h3>
+      <button class="primary" onclick="abrirFF()">Abrir Free Fire</button>
+      <button class="good" onclick="abrirFFMax()">Abrir Free Fire MAX</button>
+      <p class="muted">Android: abre pelo pacote oficial.<br>iPhone: crie atalhos no app <b>Atalhos</b> chamados “Free Fire” e “Free Fire MAX”.</p>
+    </section>
+  </main>
+
+<script>
+  // -------- Tabs
+  const tabs = {run:'panel-run', files:'panel-files', apps:'panel-apps', ff:'panel-ff'};
+  Object.keys(tabs).forEach(key=>{
+    document.getElementById('tab-'+key).addEventListener('click', ()=>{
+      Object.keys(tabs).forEach(k=>{
+        document.getElementById('tab-'+k).setAttribute('aria-selected', k===key);
+        document.getElementById(tabs[k]).hidden = (k!==key);
+      });
+    });
+  });
+
+  // -------- Runner
+  function buildHTMLFromJS(js){
+    return `<!doctype html><html><body><script>
+    try{${js}}catch(e){document.body.innerText='Erro: '+(e.message||e)}<\/script></body></html>`;
+  }
+  function runCode(code){
+    const html = /<html|<body|<head/i.test(code) ? code : buildHTMLFromJS(code);
+    const blob = new Blob([html],{type:'text/html'});
+    const url = URL.createObjectURL(blob);
+    const iframe = document.getElementById('preview');
+    iframe.src = url;
+    iframe.onload=()=>setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
+  document.getElementById('runBtn').addEventListener('click', ()=>{
+    runCode(document.getElementById('code').value);
+  });
+  document.getElementById('fileInput').addEventListener('change', async (e)=>{
+    const f=e.target.files[0]; if(f) document.getElementById('code').value = await f.text();
+  });
+
+  // -------- Scripts salvos
+  const KEY="runner:scripts";
+  function loadScripts(){ try{return JSON.parse(localStorage.getItem(KEY)||'[]')}catch{return[]} }
+  function saveScripts(list){ localStorage.setItem(KEY,JSON.stringify(list)); renderList(); }
+  function renderList(){
+    const list=loadScripts();
+    const div=document.getElementById('fileList');
+    div.innerHTML='';
+    if(list.length===0){div.innerHTML='<p class="muted">Nenhum script salvo.</p>'; return;}
+    list.forEach((s,i)=>{
+      const row=document.createElement('div');
+      row.className='list-item';
+      const name=document.createElement('span'); name.textContent=s.name;
+      const btns=document.createElement('div');
+      const b1=document.createElement('button'); b1.textContent="▶"; b1.onclick=()=>runCode(s.code);
+      const b2=document.createElement('button'); b2.textContent="✏"; b2.onclick=()=>{document.getElementById('code').value=s.code;};
+      const b3=document.createElement('button'); b3.textContent="🗑"; b3.onclick=()=>{let arr=loadScripts();arr.splice(i,1);saveScripts(arr);};
+      const b4=document.createElement('button'); b4.textContent="⭳"; b4.onclick=()=>{
+        const blob=new Blob([s.code],{type:'text/html'});const a=document.createElement('a');
+        a.href=URL.createObjectURL(blob);a.download=s.name+'.html';a.click();
+      };
+      btns.append(b1,b2,b3,b4);
+      row.append(name,btns);div.appendChild(row);
+    });
+  }
+  renderList();
+
+  document.getElementById('saveBtn').addEventListener('click', ()=>{
+    const name=prompt("Nome do script:")||"Sem título";
+    const code=document.getElementById('code').value;
+    let list=loadScripts(); list.unshift({name,code}); saveScripts(list.slice(0,50));
+  });
+
+  // -------- Apps comuns
+  const schemes=[{name:'WhatsApp',url:'whatsapp://'},
+                 {name:'Telegram',url:'tg://'},
+                 {name:'YouTube',url:'youtube://'},
+                 {name:'Spotify',url:'spotify://'},
+                 {name:'Instagram',url:'instagram://'},
+                 {name:'Maps',url:'comgooglemaps://'}];
+  const grid=document.getElementById('schemeGrid');
+  schemes.forEach(s=>{
+    const b=document.createElement('div');
+    b.className='pill'; b.textContent=s.name; b.onclick=()=>window.location.href=s.url;
+    grid.appendChild(b);
+  });
+
+  // -------- Free Fire
+  function abrirFF(){
+    if(/Android/i.test(navigator.userAgent)){
+      window.location.href="intent://launch/#Intent;package=com.dts.freefireth;end";
+    }else if(/iPhone|iPad/i.test(navigator.userAgent)){
+      window.location.href="shortcuts://run-shortcut?name=Free%20Fire";
+    }else alert("Não suportado");
+  }
+  function abrirFFMax(){
+    if(/Android/i.test(navigator.userAgent)){
+      window.location.href="intent://launch/#Intent;package=com.dts.freefiremax;end";
+    }else if(/iPhone|iPad/i.test(navigator.userAgent)){
+      window.location.href="shortcuts://run-shortcut?name=Free%20Fire%20MAX";
+    }else alert("Não suportado");
+  }
+</script>
+</body>
+</html>
